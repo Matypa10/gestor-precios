@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestor de Precios Pro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --primary: #4F46E5;
+            --bg: #F3F4F6;
+            --surface: #FFFFFF;
+            --text: #1F2937;
+            --text-muted: #6B7280;
+            --border: #E5E7EB;
+            --danger: #EF4444;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            --radius: 12px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 40px 20px; display: flex; flex-direction: column; align-items: center; }
+        .hidden { display: none !important; }
+
+        #loader { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 2000; }
+        .spinner { width: 40px; height: 40px; border: 4px solid #ddd; border-top: 4px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Auth */
+        .auth-card { background: white; padding: 40px; border-radius: var(--radius); box-shadow: var(--shadow); width: 100%; max-width: 400px; text-align: center; margin-top: 50px; }
+        .auth-input { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; }
+
+        .app-container { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 24px; }
+        header { text-align: center; margin-bottom: 10px; }
+        .header-icon { color: var(--primary); font-size: 32px; margin-bottom: 8px; }
+        header h1 { font-size: 28px; font-weight: 800; color: #111827; }
+        header p { color: var(--text-muted); font-size: 15px; margin-top: 4px; }
+
+        .search-box { position: relative; width: 100%; }
+        .search-box input { width: 100%; padding: 16px 16px 16px 48px; border: none; border-radius: var(--radius); box-shadow: var(--shadow); font-size: 16px; outline: none; }
+        .search-box i { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
+
+        /* Form superior */
+        .form-card { background: white; padding: 24px; border-radius: var(--radius); box-shadow: var(--shadow); }
+        .form-row { display: flex; gap: 12px; }
+        .form-row input { flex: 1; padding: 14px; border: 1px solid #F3F4F6; background: #F9FAFB; border-radius: 8px; font-size: 15px; outline: none; }
+        .form-row input:focus { border-color: var(--primary); background: white; }
+        .btn-add { width: 100%; padding: 16px; background: var(--primary); color: white; border: none; border-radius: 8px; font-weight: 700; font-size: 16px; cursor: pointer; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .btn-add:hover { background: #4338CA; }
+
+        /* Lista */
+        .list-card { background: white; padding: 12px; border-radius: var(--radius); box-shadow: var(--shadow); min-height: 200px; }
+        .product-item { padding: 16px; border-bottom: 1px solid #F3F4F6; display: flex; justify-content: space-between; align-items: center; }
+        .product-item:last-child { border-bottom: none; }
+        .p-info h3 { font-size: 16px; font-weight: 600; }
+        .p-info span { font-size: 17px; font-weight: 800; color: #059669; }
+        
+        .actions { display: flex; gap: 8px; }
+        .btn-icon { border: none; background: none; cursor: pointer; padding: 8px; border-radius: 6px; transition: 0.2s; }
+        .btn-icon:hover { background: #F3F4F6; }
+
+        /* Modal de Edición */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1500; animation: fadeIn 0.2s; }
+        .modal-content { background: white; padding: 30px; border-radius: 16px; width: 90%; max-width: 380px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        .modal-content h2 { font-size: 20px; margin-bottom: 20px; }
+        .modal-content input { width: 100%; padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; }
+        .modal-actions { display: flex; gap: 10px; margin-top: 10px; }
+        .btn-cancel { flex: 1; padding: 12px; background: #F3F4F6; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .btn-logout { margin-top: 30px; background: none; border: none; color: var(--text-muted); cursor: pointer; text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div id="loader"><div class="spinner"></div></div>
+
+    <div id="auth-screen" class="hidden">
+        <div class="auth-card">
+            <h1 id="auth-title">Gestor de Precios</h1>
+            <p id="auth-subtitle" style="margin-bottom:20px; color:gray;">Ingresa para sincronizar</p>
+            <form id="auth-form">
+                <input type="email" id="email" class="auth-input" placeholder="Email" required>
+                <input type="password" id="password" class="auth-input" placeholder="Contraseña" required minlength="6">
+                <button type="submit" id="auth-submit" class="btn-add">Entrar</button>
+                <button type="button" onclick="toggleAuth()" style="background:none; border:none; color:var(--primary); font-weight:bold; margin-top:20px; cursor:pointer;" id="toggle-text">¿No tienes cuenta? Regístrate</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="main-screen" class="app-container hidden">
+        <header>
+            <div class="header-icon">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+            </div>
+            <h1>Gestor de Precios</h1>
+            <p>Organiza y busca tus productos fácilmente</p>
+        </header>
+
+        <div class="search-box">
+            <i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></i>
+            <input type="text" id="search" placeholder="Buscar producto por nombre..." oninput="handleSearch(this.value)">
+        </div>
+
+        <div class="form-card">
+            <form id="add-form">
+                <div class="form-row">
+                    <input type="text" id="add-name" placeholder="Nombre (ej: Linterna)" required>
+                    <input type="number" id="add-price" step="0.01" placeholder="Precio ($)" required>
+                </div>
+                <button type="submit" class="btn-add" style="margin-top:16px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    Añadir Producto
+                </button>
+            </form>
+        </div>
+
+        <div class="list-card">
+            <div id="list"></div>
+        </div>
+
+        <button onclick="logout()" class="btn-logout">Cerrar Sesión</button>
+    </div>
+
+    <!-- MODAL DE EDICIÓN -->
+    <div id="edit-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h2>Editar Producto</h2>
+            <form id="edit-form">
+                <input type="hidden" id="edit-id">
+                <label style="font-size:13px; color:gray;">Nombre</label>
+                <input type="text" id="edit-name" required>
+                <label style="font-size:13px; color:gray;">Precio ($)</label>
+                <input type="number" id="edit-price" step="0.01" required>
+                <div class="modal-actions">
+                    <button type="button" onclick="closeEdit()" class="btn-cancel">Cancelar</button>
+                    <button type="submit" class="btn-add" style="flex:2; padding:12px; margin-top:0;">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // VARIABLES GLOBALES (Siempre existen)
+        let products = [], user = null, isSignUp = false;
+        let sb = null; // Cliente de base de datos
+
+        // --- LÓGICA DE INTERFAZ (Funciona siempre, aunque no haya internet) ---
+        function toggleAuth() {
+            isSignUp = !isSignUp;
+            document.getElementById('auth-title').innerText = isSignUp ? 'Crear Cuenta' : 'Gestor de Precios';
+            document.getElementById('auth-submit').innerText = isSignUp ? 'Registrarse' : 'Entrar';
+            document.getElementById('toggle-text').innerText = isSignUp ? '¿Ya tienes cuenta? Entra' : '¿No tienes cuenta? Regístrate';
+        }
+
+        document.getElementById('auth-form').onsubmit = async (e) => {
+            e.preventDefault(); // Evita que la página intente recargarse
+
+            if (!sb) {
+                alert("⚠️ Error: No hay conexión con la base de datos. Esto suele pasar si abres el archivo localmente y tu navegador bloquea la seguridad, o si no hay internet.");
+                return;
+            }
+
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const btn = document.getElementById('auth-submit');
+            
+            btn.disabled = true;
+            btn.innerText = "Procesando...";
+
+            try {
+                let res = isSignUp ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+                
+                if (res.error) {
+                    alert("Error: " + res.error.message);
+                } else if (isSignUp) {
+                    alert('¡Cuenta creada! Entra ahora.');
+                    toggleAuth();
+                } else {
+                    initApp(); // Recargar datos tras login
+                }
+            } catch (error) {
+                alert("Error del servidor.");
+            } finally {
+                btn.disabled = false;
+                btn.innerText = isSignUp ? "Registrarse" : "Entrar";
+            }
+        };
+
+        // --- LÓGICA DE LA APP ---
+        async function logout() { 
+            if(sb) await sb.auth.signOut(); 
+            location.reload(); 
+        }
+
+        async function load() {
+            if (!sb) return;
+            const { data } = await sb.from('productos').select('*').order('created_at', { ascending: false });
+            if (data) { products = data; render(); }
+        }
+
+        function render(items = products) {
+            const div = document.getElementById('list');
+            if (items.length === 0) {
+                div.innerHTML = `
+                    <div style="text-align:center; padding:50px; color:gray;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:48px;height:48px;opacity:0.3;margin-bottom:16px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                        <p>No hay productos en la lista</p>
+                        <small>Añade tu primer producto arriba.</small>
+                    </div>`;
+                return;
+            }
+            div.innerHTML = items.map(p => `
+                <div class="product-item">
+                    <div class="p-info">
+                        <h3>${p.name}</h3>
+                        <span>$${p.price.toLocaleString()}</span>
+                    </div>
+                    <div class="actions">
+                        <button onclick="openEdit('${p.id}')" class="btn-icon" style="color:var(--primary);" title="Editar">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4L18.5 2.5z"></path></svg>
+                        </button>
+                        <button onclick="del('${p.id}')" class="btn-icon" style="color:var(--danger);" title="Eliminar">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function handleSearch(t) { render(products.filter(p => p.name.toLowerCase().includes(t.toLowerCase()))); }
+
+        // AÑADIR
+        document.getElementById('add-form').onsubmit = async (e) => {
+            e.preventDefault();
+            if (!sb) return alert("Base de datos desconectada.");
+            const name = document.getElementById('add-name').value;
+            const price = parseFloat(document.getElementById('add-price').value);
+            const btn = e.target.querySelector('button');
+            btn.disabled = true;
+            await sb.from('productos').insert([{ name, price, user_id: user.id }]);
+            e.target.reset();
+            btn.disabled = false;
+            load();
+        };
+
+        // EDITAR
+        function openEdit(id) {
+            const p = products.find(x => x.id === id);
+            document.getElementById('edit-id').value = p.id;
+            document.getElementById('edit-name').value = p.name;
+            document.getElementById('edit-price').value = p.price;
+            document.getElementById('edit-modal').classList.remove('hidden');
+        }
+        function closeEdit() { document.getElementById('edit-modal').classList.add('hidden'); }
+
+        document.getElementById('edit-form').onsubmit = async (e) => {
+            e.preventDefault();
+            if (!sb) return;
+            const id = document.getElementById('edit-id').value;
+            const name = document.getElementById('edit-name').value;
+            const price = parseFloat(document.getElementById('edit-price').value);
+            await sb.from('productos').update({ name, price }).eq('id', id);
+            closeEdit();
+            load();
+        };
+
+        async function del(id) { if (!sb) return; if (confirm("¿Borrar?")) { await sb.from('productos').delete().eq('id', id); load(); } }
+
+        // --- INICIALIZACIÓN SEGURA ---
+        async function initApp() {
+            try {
+                if (typeof supabase === 'undefined') throw new Error("Supabase no cargó");
+
+                const URL = 'https://gfdzfqiwjksukaikvhmb.supabase.co';
+                const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZHpmcWl3amtzdWthaWt2aG1iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxMTY2MjUsImV4cCI6MjA5MzY5MjYyNX0.0OVEMlTOIe-YS-bbms0jPaMLVDUrjjegj1jT2IThT3c';
+                sb = supabase.createClient(URL, KEY);
+
+                const { data } = await sb.auth.getSession();
+                if (data?.session) {
+                    user = data.session.user;
+                    document.getElementById('auth-screen').classList.add('hidden');
+                    document.getElementById('main-screen').classList.remove('hidden');
+                    load();
+                    sb.channel('any').on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, load).subscribe();
+                } else {
+                    document.getElementById('auth-screen').classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error("Fallo crítico:", error);
+                document.getElementById('auth-subtitle').innerText = "⚠️ La base de datos está bloqueada por el navegador.";
+                document.getElementById('auth-subtitle').style.color = "var(--danger)";
+                document.getElementById('auth-screen').classList.remove('hidden');
+            } finally {
+                document.getElementById('loader').classList.add('hidden');
+            }
+        }
+
+        // Arrancar
+        initApp();
+    </script>
+</body>
+</html>
